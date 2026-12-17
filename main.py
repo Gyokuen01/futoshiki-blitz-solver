@@ -20,11 +20,21 @@ sweep looks for a value that fits in only one cell of a row or column,
 found with two bitmask accumulators per line.  Branching picks the
 open cell with the fewest candidates (ties go to the cell touching
 the most inequalities) and tries its values smallest first, copying
-the mask list for each guess.
+the mask list for each guess.  Minimum and maximum of every mask up
+to eight bits are precomputed once, since propagation asks for them
+on every shrink.
 """
 
 import os
 import sys
+
+MASK_MIN = [0] * 256
+MASK_MAX = [0] * 256
+for _mask in range(1, 256):
+    MASK_MIN[_mask] = (_mask & -_mask).bit_length()
+    MASK_MAX[_mask] = _mask.bit_length()
+CLEAR_UP_TO = [(1 << v) - 1 for v in range(10)]
+KEEP_BELOW = [(1 << (v - 1)) - 1 if v else 0 for v in range(10)]
 
 
 def solve_one(n, grid, ineq):
@@ -97,9 +107,9 @@ def solve_one(n, grid, ineq):
                         if not in_stack[p]:
                             in_stack[p] = 1
                             stack.append(p)
-            mn = (mi & -mi).bit_length()
+            mn = MASK_MIN[mi]
             if mn > 1:
-                clear_low = (1 << mn) - 1
+                clear_low = CLEAR_UP_TO[mn]
                 for b in greater[i]:
                     mb = m[b]
                     nb = mb & ~clear_low
@@ -110,9 +120,9 @@ def solve_one(n, grid, ineq):
                         if not in_stack[b]:
                             in_stack[b] = 1
                             stack.append(b)
-            mx = mi.bit_length()
+            mx = MASK_MAX[mi]
             if mx < n:
-                keep_low = (1 << (mx - 1)) - 1
+                keep_low = KEEP_BELOW[mx]
                 for a in smaller[i]:
                     ma = m[a]
                     na = ma & keep_low
@@ -145,12 +155,16 @@ def solve_one(n, grid, ineq):
             while singles:
                 bit = singles & -singles
                 singles &= singles - 1
+                found = False
                 for i in line:
                     if m[i] & bit:
+                        found = True
                         if m[i] != bit:
                             m[i] = bit
                             settled.append(i)
                         break
+                if not found:
+                    return None
         return settled
 
     def search(m):
@@ -194,7 +208,7 @@ def solve_one(n, grid, ineq):
     solved = search(masks)
     if solved is None:
         return grid
-    return [m.bit_length() for m in solved]
+    return [MASK_MAX[m] for m in solved]
 
 
 def run(data):
